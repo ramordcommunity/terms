@@ -396,24 +396,27 @@
             }
         }
 
-        function detectLocalLang() {
-            try {
-                const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-                if (tz && tzToLang[tz]) {
-                    return tzToLang[tz];
-                }
-            } catch (_) {}
-
+        function detectBrowserLang() {
             const langs = (navigator.languages && navigator.languages.length)
                 ? navigator.languages
-                : [navigator.language || navigator.userLanguage || 'en'];
+                : [navigator.language || navigator.userLanguage || ''];
             for (const item of langs) {
                 const code = String(item || '').slice(0, 2).toLowerCase();
                 if (supportedLangs.includes(code)) {
                     return code;
                 }
             }
-            return 'en';
+            return null;
+        }
+
+        function detectTimezoneLang() {
+            try {
+                const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+                if (tz && tzToLang[tz]) {
+                    return tzToLang[tz];
+                }
+            } catch (_) {}
+            return null;
         }
 
         async function detectCountryCode() {
@@ -448,7 +451,13 @@
                 return;
             }
 
-            setLanguage(detectLocalLang(), false);
+            const browserLang = detectBrowserLang();
+            if (browserLang) {
+                setLanguage(browserLang, false);
+                return;
+            }
+
+            setLanguage(detectTimezoneLang() || 'en', false);
 
             const countryCode = await detectCountryCode();
             if (!manualLangSelected && countryCode) {
