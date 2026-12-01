@@ -120,12 +120,12 @@
 <body>
 
     <div class="lang-switch">
-        <button type="button" class="lang-btn" onclick="setLanguage('tr')">Türkçe</button>
-        <button type="button" class="lang-btn" onclick="setLanguage('en')">English</button>
-        <button type="button" class="lang-btn" onclick="setLanguage('de')">Deutsch</button>
-        <button type="button" class="lang-btn" onclick="setLanguage('es')">Español</button>
-        <button type="button" class="lang-btn" onclick="setLanguage('fr')">Français</button>
-        <button type="button" class="lang-btn" onclick="setLanguage('it')">Italiano</button>
+        <button type="button" class="lang-btn" onclick="setLanguage('tr', true)">Türkçe</button>
+        <button type="button" class="lang-btn" onclick="setLanguage('en', true)">English</button>
+        <button type="button" class="lang-btn" onclick="setLanguage('de', true)">Deutsch</button>
+        <button type="button" class="lang-btn" onclick="setLanguage('es', true)">Español</button>
+        <button type="button" class="lang-btn" onclick="setLanguage('fr', true)">Français</button>
+        <button type="button" class="lang-btn" onclick="setLanguage('it', true)">Italiano</button>
     </div>
 
     <!-- ════════════════════ TÜRKÇE ════════════════════ -->
@@ -337,8 +337,38 @@
     <!-- ════════════════════ SCRIPT ════════════════════ -->
     <script>
         const supportedLangs = ['tr', 'en', 'de', 'es', 'fr', 'it'];
+        const pageTitles = {
+            tr: 'Hizmet Şartları - Ramord Community',
+            en: 'Terms of Service - Ramord Community',
+            de: 'Nutzungsbedingungen - Ramord Community',
+            es: 'Condiciones del Servicio - Ramord Community',
+            fr: "Conditions d'Utilisation - Ramord Community",
+            it: 'Termini di Servizio - Ramord Community'
+        };
+        const countryToLang = {
+            TR: 'tr', CY: 'tr',
+            DE: 'de', AT: 'de', CH: 'de', LI: 'de',
+            ES: 'es', MX: 'es', AR: 'es', CO: 'es', CL: 'es', PE: 'es', VE: 'es',
+            EC: 'es', GT: 'es', CU: 'es', BO: 'es', DO: 'es', HN: 'es', PY: 'es',
+            SV: 'es', NI: 'es', CR: 'es', PA: 'es', UY: 'es', PR: 'es',
+            FR: 'fr', BE: 'fr', MC: 'fr', LU: 'fr',
+            IT: 'it', SM: 'it', VA: 'it'
+        };
+        const tzToLang = {
+            'Europe/Istanbul': 'tr', 'Asia/Istanbul': 'tr',
+            'Europe/Berlin': 'de', 'Europe/Vienna': 'de', 'Europe/Zurich': 'de',
+            'Europe/Madrid': 'es', 'Atlantic/Canary': 'es', 'America/Mexico_City': 'es',
+            'America/Argentina/Buenos_Aires': 'es', 'America/Bogota': 'es', 'America/Santiago': 'es', 'America/Lima': 'es',
+            'Europe/Paris': 'fr', 'Europe/Brussels': 'fr', 'Europe/Luxembourg': 'fr',
+            'Europe/Rome': 'it'
+        };
 
-        function setLanguage(lang) {
+        let manualLangSelected = false;
+
+        function setLanguage(lang, isManual = false) {
+            if (isManual) {
+                manualLangSelected = true;
+            }
             const targetLang = supportedLangs.includes(lang) ? lang : 'en';
 
             document.querySelectorAll('.lang-content').forEach(el => {
@@ -353,7 +383,7 @@
                 targetContent.classList.add('active');
             }
 
-            const activeBtn = Array.from(document.querySelectorAll('.lang-btn')).find(b => 
+            const activeBtn = Array.from(document.querySelectorAll('.lang-btn')).find(b =>
                 b.getAttribute('onclick').includes(`'${targetLang}'`)
             );
             if (activeBtn) {
@@ -361,14 +391,68 @@
             }
 
             document.documentElement.lang = targetLang;
+            if (pageTitles[targetLang]) {
+                document.title = pageTitles[targetLang];
+            }
         }
 
-        (function initLang() {
-            const browserLang = (navigator.language || navigator.userLanguage || 'en').slice(0, 2).toLowerCase();
-            if (supportedLangs.includes(browserLang)) {
-                setLanguage(browserLang);
-            } else {
-                setLanguage('en');
+        function detectLocalLang() {
+            try {
+                const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+                if (tz && tzToLang[tz]) {
+                    return tzToLang[tz];
+                }
+            } catch (_) {}
+
+            const langs = (navigator.languages && navigator.languages.length)
+                ? navigator.languages
+                : [navigator.language || navigator.userLanguage || 'en'];
+            for (const item of langs) {
+                const code = String(item || '').slice(0, 2).toLowerCase();
+                if (supportedLangs.includes(code)) {
+                    return code;
+                }
+            }
+            return 'en';
+        }
+
+        async function detectCountryCode() {
+            const endpoints = [
+                'https://api.country.is/',
+                'https://get.geojs.io/v1/ip/country.json'
+            ];
+            for (const url of endpoints) {
+                const controller = new AbortController();
+                const timer = setTimeout(() => controller.abort(), 2500);
+                try {
+                    const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+                    clearTimeout(timer);
+                    if (!res.ok) continue;
+                    const data = await res.json();
+                    const code = (data && data.country ? String(data.country) : '').trim().toUpperCase();
+                    if (code.length === 2) {
+                        return code;
+                    }
+                } catch (_) {
+                    clearTimeout(timer);
+                }
+            }
+            return null;
+        }
+
+        (async function initLang() {
+            const params = new URLSearchParams(window.location.search);
+            const urlLang = (params.get('lang') || '').slice(0, 2).toLowerCase();
+            if (supportedLangs.includes(urlLang)) {
+                setLanguage(urlLang, true);
+                return;
+            }
+
+            setLanguage(detectLocalLang(), false);
+
+            const countryCode = await detectCountryCode();
+            if (!manualLangSelected && countryCode) {
+                setLanguage(countryToLang[countryCode] || 'en', false);
             }
         })();
     </script>
